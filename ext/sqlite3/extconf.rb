@@ -45,6 +45,8 @@ module Sqlite3
       def configure_system_libraries
         pkg_config(libname)
         append_cppflags("-DUSING_SQLCIPHER") if sqlcipher?
+
+        abort_could_not_find(libname) unless find_library(libname, "sqlite3_libversion_number", "sqlite3.h")
       end
 
       def configure_packaged_libraries
@@ -80,10 +82,15 @@ module Sqlite3
 
           lib_path = File.join(recipe.path, "lib")
           pcfile = File.join(lib_path, "pkgconfig", "sqlite3.pc")
-          abort_pkg_config("pkg_config") unless pkg_config(pcfile)
+          libfile = File.join(lib_path, "libsqlite3.a")
+
+          cflags = pkg_config(pcfile, "cflags")
+          abort_pkg_config("pkg_config") unless cflags
+          append_cflags(cflags)
+          append_ldflags(libfile)
 
           # see https://bugs.ruby-lang.org/issues/18490
-          ldflags = xpopen(["pkg-config", "--libs", "--static", pcfile], err: [:child, :out], &:read)
+          ldflags = xpopen(["pkg-config", "--libs-only-L", "--static", pcfile], err: [:child, :out], &:read)
           abort_pkg_config("xpopen") unless $?.success?
           ldflags = ldflags.split
 
@@ -106,8 +113,6 @@ module Sqlite3
         else
           abort_could_not_find("sqlite3.h")
         end
-
-        abort_could_not_find(libname) unless find_library(libname, "sqlite3_libversion_number", "sqlite3.h")
 
         # Truffle Ruby doesn't support this yet:
         # https://github.com/oracle/truffleruby/issues/3408
